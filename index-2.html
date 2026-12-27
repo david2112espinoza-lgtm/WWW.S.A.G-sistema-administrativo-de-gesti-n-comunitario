@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sistema S.A.G. - Gestión y Censo Comunal</title>
+    
+    <!-- Librerías Externas para Documentos y QR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <!-- FontAwesome 6 CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        civic: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .touch-manipulation { touch-action: manipulation; }
+
+        /* Animaciones para Notificaciones Toast */
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0; transform: scale(0.95); }
+        }
+        .toast-enter { animation: slideInRight 0.25s ease-out forwards; }
+        .toast-exit { animation: fadeOut 0.2s ease-in forwards; }
+
+        /* Fila seleccionada en tabla */
+        .selected-row {
+            background-color: #e0f2fe !important;
+            border-left: 4px solid #0284c7 !important;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col font-sans text-slate-800 antialiased selection:bg-indigo-500 selection:text-white bg-slate-100">
+
+    <!-- TOAST CONTAINER -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3"></div>
+
+    <!-- MODAL GENÉRICO ACCESIBLE -->
+    <div id="appModalBackdrop" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 transition-opacity">
+        <div id="appModalContent" class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden transform transition-all border border-slate-200 flex flex-col max-h-[90vh]">
+            <div id="modalHeader" class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+                <h3 id="modalTitle" class="font-bold text-slate-800 text-base flex items-center gap-2"></h3>
+                <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="modalBody" class="p-5 overflow-y-auto space-y-4 text-sm text-slate-600 flex-1"></div>
+            <div id="modalFooter" class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5"></div>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR OCULTO PARA GENERACIÓN TEMPORAL DE QR -->
+    <div id="qr-hidden-container" class="hidden"></div>
+
+    <!-- ================================================== -->
+    <!-- VISTA 1: LOGIN INSTITUCIONAL                       -->
+    <!-- ================================================== -->
+    <div id="login-view" class="h-full flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950">
+        <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl p-6 sm:p-8 max-w-md w-full border border-white/20">
+            <div class="text-center mb-6">
+                <div class="w-14 h-14 bg-indigo-600 text-white rounded-2xl mx-auto flex items-center justify-center text-2xl shadow-lg shadow-indigo-600/30 mb-3">
+                    <i class="fa-solid fa-people-roof"></i>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">SISTEMA S.A.G.</h2>
+                <p class="text-xs text-slate-500 font-semibold mt-1">Administración y Censo Comunal</p>
+                <div class="inline-block mt-2 px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                    Consejo Comunal
+                </div>
+            </div>
+
+            <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tipo de Perfil de Acceso:</label>
+                    <select id="login-rol" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm">
+                        <option value="admin">Administrador Principal</option>
+                        <option value="natural">Usuario del Sistema (Operador)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Usuario / Cédula:</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-id-card absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+                        <input type="text" id="login-user" required placeholder="Ej: admin o V-12345678" class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shadow-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña:</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+                        <input type="password" id="login-pass" required placeholder="••••••••" class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shadow-sm">
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-black py-2.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-xs touch-manipulation">
+                        <i class="fa-solid fa-arrow-right-to-bracket"></i> Iniciar Sesión en el Sistema
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================================================== -->
+    <!-- VISTA 2: DASHBOARD PRINCIPAL S.A.G.                -->
+    <!-- ================================================== -->
+    <div id="dashboard-view" class="h-full w-full hidden flex flex-col md:flex-row overflow-hidden">
+        
+        <!-- SIDEBAR DE NAVEGACIÓN -->
+        <aside class="w-full md:w-64 bg-slate-900 text-white flex flex-col justify-between shrink-0 border-r border-slate-800 shadow-xl z-20 h-full">
+            <div>
+                <!-- Encabezado Sidebar -->
+                <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-600/40 border border-indigo-400/30 flex items-center justify-center text-amber-400 font-bold">
+                            <i class="fa-solid fa-people-roof text-base"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-black text-sm tracking-wide text-white">S.A.G. COMUNIDAD</h2>
+                            <p class="text-[10px] text-slate-400 font-medium">Gestión de Consejos</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Insignia del Usuario Actual -->
+                <div class="p-3 bg-slate-950/80 border-b border-slate-800/80 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-300 font-bold text-xs shrink-0">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <div class="overflow-hidden">
+                        <p class="text-xs font-black text-white truncate" id="lbl-usuario-actual">Cargando...</p>
+                        <p class="text-[10px] text-amber-400 font-bold flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            <span id="lbl-rol-actual">Admin</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Botones del Menú -->
+                <nav class="p-2 space-y-1 text-xs font-bold">
+                    <button onclick="mostrarSeccion('estadisticas')" id="nav-btn-estadisticas" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-slate-300 hover:bg-slate-800 hover:text-white touch-manipulation">
+                        <i class="fa-solid fa-chart-pie w-4 text-center text-indigo-400"></i> Panel General
+                    </button>
+                    <button onclick="mostrarSeccion('registro')" id="nav-btn-registro" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-slate-300 hover:bg-slate-800 hover:text-white touch-manipulation">
+                        <i class="fa-solid fa-user-plus w-4 text-center text-emerald-400"></i> Registrar Habitante
+                    </button>
+                    <button onclick="mostrarSeccion('consulta')" id="nav-btn-consulta" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-slate-300 hover:bg-slate-800 hover:text-white touch-manipulation">
+                        <i class="fa-solid fa-users w-4 text-center text-sky-400"></i> Censo & Constancias
+                    </button>
+                    <button onclick="mostrarSeccion('usuarios')" id="nav-btn-usuarios" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-slate-300 hover:bg-slate-800 hover:text-white touch-manipulation">
+                        <i class="fa-solid fa-key w-4 text-center text-amber-400"></i> Control de Usuarios
+                    </button>
+                    <button onclick="mostrarSeccion('permisos')" id="nav-btn-permisos" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-slate-300 hover:bg-slate-800 hover:text-white touch-manipulation">
+                        <i class="fa-solid fa-file-word w-4 text-center text-purple-400"></i> Plantillas Word (.docx)
+                    </button>
+                    <button onclick="mostrarSeccion('respaldo')" id="nav-btn-respaldo" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition text-slate-300 hover:bg-slate-800 hover:text-white touch-manipulation">
+                        <i class="fa-solid fa-database w-4 text-center text-rose-400"></i> Respaldo & Exportación
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Botón Salir -->
+            <div class="p-3 border-t border-slate-800">
+                <button type="button" onclick="cerrarSesion()" class="w-full py-2 px-3 bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 touch-manipulation">
+                    <i class="fa-solid fa-power-off"></i> Cerrar Sesión
+                </button>
+            </div>
+        </aside>
+
+        <!-- ÁREA DE CONTENIDO PRINCIPAL -->
+        <main class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100">
+
+            <!-- ========================================== -->
+            <!-- SECCIÓN 0: PANEL GENERAL / ESTADÍSTICAS    -->
+            <!-- ========================================== -->
+            <div id="sec-estadisticas" class="space-y-5 hidden">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-black text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-line text-indigo-600"></i> Resumen General del Censo Comunitario
+                        </h2>
+                        <p class="text-xs text-slate-500">Métricas consolidadas de habitantes, familias y asignación de servicios públicos.</p>
+                    </div>
+                    <button type="button" onclick="exportarDatosExcel()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition flex items-center gap-2 touch-manipulation">
+                        <i class="fa-solid fa-file-excel"></i> Descargar Reporte en Excel
+                    </button>
+                </div>
+
+                <!-- Tarjetas KPI -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Habitantes</p>
+                            <h3 id="stat-total-habitantes" class="text-2xl font-black text-slate-800">0</h3>
+                            <p class="text-[10px] text-indigo-600 font-semibold">Censo poblacional</p>
+                        </div>
+                        <div class="w-11 h-11 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center text-lg font-bold">
+                            <i class="fa-solid fa-users"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Demanda CLAP</p>
+                            <h3 id="stat-total-clap" class="text-2xl font-black text-emerald-700">0</h3>
+                            <p class="text-[10px] text-emerald-600 font-semibold">Bolsas asignadas</p>
+                        </div>
+                        <div class="w-11 h-11 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center text-lg font-bold">
+                            <i class="fa-solid fa-box-open"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-[10px] font-bold text-amber-600 uppercase tracking-wider">Servicio de Gas</p>
+                            <h3 id="stat-total-gas" class="text-2xl font-black text-amber-700">0</h3>
+                            <p class="text-[10px] text-amber-600 font-semibold">Cilindros registrados</p>
+                        </div>
+                        <div class="w-11 h-11 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center text-lg font-bold">
+                            <i class="fa-solid fa-fire-burner"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <p class="text-[10px] font-bold text-rose-600 uppercase tracking-wider">Atención de Salud</p>
+                            <h3 id="stat-total-salud" class="text-2xl font-black text-rose-700">0</h3>
+                            <p class="text-[10px] text-rose-600 font-semibold">Casos vulnerables</p>
+                        </div>
+                        <div class="w-11 h-11 bg-rose-50 text-rose-600 rounded-xl flex items-center justify-center text-lg font-bold">
+                            <i class="fa-solid fa-heart-pulse"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Calles y Distribución -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <h3 class="font-black text-sm text-slate-800 mb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-map-location-dot text-indigo-600"></i> Distribución por Calles y Veredas
+                    </h3>
+                    <div id="stat-calles-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+                        <!-- Llenado dinámico -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- SECCIÓN 1: PLANILLA DE REGISTRO            -->
+            <!-- ========================================== -->
+            <div id="sec-registro" class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 hidden">
+                <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-base font-black text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-id-card text-indigo-600"></i> <span id="form-registro-title">Planilla de Registro de Habitante</span>
+                        </h2>
+                        <p class="text-xs text-slate-500">Completa los datos del habitante para incorporarlo al censo comunal.</p>
+                    </div>
+                    <button type="button" onclick="limpiarFormulario()" class="text-xs font-bold text-slate-500 hover:text-slate-800">
+                        <i class="fa-solid fa-rotate-left"></i> Limpiar
+                    </button>
+                </div>
+
+                <form onsubmit="guardarRegistro(event)" class="space-y-4">
+                    <input type="hidden" id="reg-id">
+
+                    <!-- Asignación a Operador (Sólo visible para Administrador) -->
+                    <div id="form-group-admin-operador" class="hidden p-3.5 bg-indigo-50/70 rounded-xl border border-indigo-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <label class="block text-xs font-black text-indigo-950">Asignar Registro al Operador/Líder de Calle:</label>
+                            <span class="text-[11px] text-indigo-700">El registro quedará vinculado a la cédula del operador seleccionado.</span>
+                        </div>
+                        <select id="reg-admin-operador" class="px-3 py-1.5 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-900 bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <!-- Opciones cargadas dinámicamente -->
+                        </select>
+                    </div>
+
+                    <!-- Datos Personales -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nombres Completos <span class="text-rose-500">*</span></label>
+                            <input type="text" id="reg-nombre" required placeholder="Ej: María Elena" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Apellidos Completos <span class="text-rose-500">*</span></label>
+                            <input type="text" id="reg-apellido" required placeholder="Ej: Rodríguez Pérez" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Cédula de Identidad <span class="text-rose-500">*</span></label>
+                            <input type="text" id="reg-cedula" required placeholder="Ej: 12345678" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <!-- Contacto y Ubicación -->
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div class="sm:col-span-1">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Teléfono:</label>
+                            <div class="flex gap-1.5">
+                                <select id="reg-pref" class="w-20 px-2 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option>0412</option><option>0414</option><option>0424</option><option>0416</option><option>0426</option><option>0422</option>
+                                </select>
+                                <input type="text" id="reg-tlf" placeholder="1234567" class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                        <div class="sm:col-span-1">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">N° Casa / Apto:</label>
+                            <input type="text" id="reg-casa" placeholder="Ej: Casa #14" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-1">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Calle / Vereda / Sector:</label>
+                            <input type="text" id="reg-calle" placeholder="Ej: Calle Principal" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-1">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Correo Electrónico:</label>
+                            <input type="email" id="reg-correo" placeholder="correo@ejemplo.com" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <!-- Asignación de Beneficios (CLAP y Gas) -->
+                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                        <h4 class="font-black text-xs text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                            <i class="fa-solid fa-hand-holding-hand text-indigo-600"></i> Beneficios y Servicios Comunitarios
+                        </h4>
+
+                        <!-- CLAP -->
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                                <input type="checkbox" id="chk-clap" onchange="toggleClap()" class="w-4 h-4 text-indigo-600 rounded">
+                                <span>Asignación de Bolsa CLAP</span>
+                            </label>
+                            <select id="reg-clap-cant" disabled class="px-3 py-1.5 border border-slate-300 rounded-xl text-xs font-semibold bg-white disabled:opacity-50">
+                                <option value="">Seleccione cantidad...</option>
+                                <option value="1">1 Bolsa</option>
+                                <option value="2">2 Bolsas</option>
+                                <option value="3">3 Bolsas</option>
+                            </select>
+                        </div>
+
+                        <!-- Gas Doméstico -->
+                        <div class="pt-2 border-t border-slate-200">
+                            <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer mb-2">
+                                <input type="checkbox" id="chk-gas" onchange="toggleGas()" class="w-4 h-4 text-indigo-600 rounded">
+                                <span>Servicio de Gas Doméstico</span>
+                            </label>
+
+                            <div id="gas-options" class="hidden p-3 bg-white rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Empresa Prestadora:</label>
+                                    <div class="flex items-center gap-3 text-xs font-semibold text-slate-700 pt-1">
+                                        <label class="flex items-center gap-1 cursor-pointer">
+                                            <input type="radio" name="tipo_gas" value="Gas Charini" checked> Charini
+                                        </label>
+                                        <label class="flex items-center gap-1 cursor-pointer">
+                                            <input type="radio" name="tipo_gas" value="Gas Yaracuy"> Yaracuy
+                                        </label>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Cantidad de Cilindros:</label>
+                                    <select id="reg-gas-cilindros" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold">
+                                        <option value="1">1 Cilindro</option>
+                                        <option value="2">2 Cilindros</option>
+                                        <option value="3">3 Cilindros</option>
+                                        <option value="4">4+ Cilindros</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-1">Capacidad / Peso:</label>
+                                    <select id="reg-peso-gas" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold">
+                                        <option>10 kg</option><option>18 kg</option><option>27 kg</option><option>43 kg</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Carga Familiar y Salud -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Carga Familiar (Nombres de integrantes):</label>
+                            <input type="text" id="reg-fam" placeholder="Ej: María (Hija), José (Esposo)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Adultos Mayores / Niños / Discapacidad:</label>
+                            <input type="text" id="reg-anc" placeholder="Ej: 1 Adulto Mayor, 2 Niños" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Enfermedades Crónicas (si aplica):</label>
+                            <input type="text" id="reg-enf" placeholder="Ej: Hipertensión, Diabetes..." class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Medicamentos Requeridos:</label>
+                            <input type="text" id="reg-med" placeholder="Ej: Losartán 50mg, Metformina..." class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex justify-end gap-2.5">
+                        <button type="button" onclick="limpiarFormulario()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition touch-manipulation">Cancelar</button>
+                        <button type="submit" class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black rounded-xl text-xs shadow-md transition flex items-center gap-2 touch-manipulation">
+                            <i class="fa-solid fa-floppy-disk"></i> Guardar en el Censo
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- SECCIÓN 2: CONTROL DE CENSO & CONSTANCIAS  -->
+            <!-- ========================================== -->
+            <div id="sec-consulta" class="space-y-4 hidden">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-3">
+                        <div>
+                            <h2 class="text-base font-black text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-users-viewfinder text-indigo-600"></i> Censo y Emisión de Constancias
+                            </h2>
+                            <p class="text-xs text-slate-500">Selecciona una fila para descargar documentos o editar la información.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="editarSeleccionado()" class="px-3 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center gap-1.5 touch-manipulation">
+                                <i class="fa-solid fa-pen-to-square"></i> Editar
+                            </button>
+                            <button type="button" id="btn-eliminar-habitante" onclick="eliminarSeleccionado()" class="px-3 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center gap-1.5 touch-manipulation">
+                                <i class="fa-solid fa-trash"></i> Eliminar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Buscador -->
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-xs"></i>
+                        <input type="text" id="search-input" oninput="cargarTabla()" placeholder="Buscar por Cédula, Nombres o Calle..." class="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-inner">
+                    </div>
+
+                    <!-- Tabla de Habitantes -->
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="overflow-x-auto max-h-[460px]">
+                            <table class="w-full text-xs text-left min-w-[700px]">
+                                <thead class="bg-slate-100 border-b border-slate-200 font-bold text-slate-700 sticky top-0">
+                                    <tr>
+                                        <th class="p-3">Cédula</th>
+                                        <th class="p-3">Nombres</th>
+                                        <th class="p-3">Apellidos</th>
+                                        <th class="p-3">Calle / Sector</th>
+                                        <th class="p-3">N° Casa</th>
+                                        <th class="p-3">Teléfono</th>
+                                        <th class="p-3 text-center">Registrado Por</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-habitantes-body" class="divide-y divide-slate-100 cursor-pointer">
+                                    <!-- Filas dinámicas -->
+                                </tbody>
+                            </table>
+                        </div>
+                        <div id="empty-habitantes-msg" class="p-10 text-center text-slate-400 text-xs">
+                            <i class="fa-solid fa-folder-open text-3xl text-slate-300 mb-2 block"></i>
+                            No hay habitantes registrados que coincidan con la búsqueda.
+                        </div>
+                    </div>
+
+                    <!-- Panel de Emisión de Constancias y Planillas con QR -->
+                    <div class="p-4 bg-indigo-50/60 rounded-2xl border border-indigo-100 space-y-2">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <div>
+                                <h4 class="font-black text-xs text-slate-800 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-file-pdf text-rose-600"></i> Emisión de Documentos y Constancias Oficiales (PDF con QR)
+                                </h4>
+                                <p class="text-[11px] text-slate-500">El habitante seleccionado en la tabla se incluirá automáticamente en el documento generado.</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <button type="button" onclick="generarDocumento('Individual')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center gap-2 touch-manipulation">
+                                <i class="fa-solid fa-qrcode text-amber-300"></i> Planilla Individual (con QR)
+                            </button>
+                            <button type="button" id="btn-doc-residencia" onclick="generarDocumento('Residencia')" class="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center gap-2 touch-manipulation">
+                                <i class="fa-solid fa-house-chimney"></i> Constancia de Residencia
+                            </button>
+                            <button type="button" id="btn-doc-conducta" onclick="generarDocumento('Buena Conducta')" class="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center gap-2 touch-manipulation">
+                                <i class="fa-solid fa-certificate"></i> Constancia de Buena Conducta
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- SECCIÓN 3: CONTROL DE USUARIOS             -->
+            <!-- ========================================== -->
+            <div id="sec-usuarios" class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5 hidden">
+                <div class="border-b border-slate-100 pb-3">
+                    <h2 class="text-base font-black text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-users-gear text-indigo-600"></i> Control y Registro de Operadores del Sistema
+                    </h2>
+                    <p class="text-xs text-slate-500">Crea credenciales para los líderes de calle o voceros encargados de registrar el censo.</p>
+                </div>
+
+                <form onsubmit="registrarUsuarioEspecifico(event)" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Cédula (Usuario):</label>
+                            <input type="text" id="user-cedula" required placeholder="Ej: 14555888" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del Operador:</label>
+                            <input type="text" id="user-nombre" required placeholder="Ej: Carmen Gómez" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Contraseña:</label>
+                            <input type="password" id="user-pass" required placeholder="••••••••" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Rol de Acceso:</label>
+                            <select id="user-rol" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="natural">Usuario Operador (No Administrador)</option>
+                                <option value="admin">Administrador General</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold rounded-xl text-xs shadow transition flex items-center gap-2 touch-manipulation">
+                            <i class="fa-solid fa-user-plus"></i> Crear Cuenta de Operador
+                        </button>
+                    </div>
+                </form>
+
+                <div class="border-t border-slate-100 pt-4">
+                    <h3 class="font-black text-xs text-slate-700 mb-3 uppercase tracking-wider">Cuentas Registradas en el Sistema</h3>
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-slate-100 border-b border-slate-200 font-bold text-slate-700">
+                                <tr>
+                                    <th class="p-3">Cédula / Usuario</th>
+                                    <th class="p-3">Nombre del Operador</th>
+                                    <th class="p-3">Rol Asignado</th>
+                                    <th class="p-3 text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-usuarios-sistema" class="divide-y divide-slate-100">
+                                <!-- Filas dinámicas -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- SECCIÓN 4: PLANTILLAS WORD & PERMISOS      -->
+            <!-- ========================================== -->
+            <div id="sec-permisos" class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5 hidden">
+                <div class="border-b border-slate-100 pb-3">
+                    <h2 class="text-base font-black text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-file-word text-purple-600"></i> Plantillas Oficiales y Configuración de Permisos
+                    </h2>
+                    <p class="text-xs text-slate-500">Sube documentos en formato Word (<strong>.docx</strong>) para extraer el texto legal o edita las plantillas directamente en las cajas de texto.</p>
+                </div>
+
+                <div class="p-3.5 bg-purple-50 rounded-xl border border-purple-100 text-xs text-purple-900">
+                    <p class="font-bold flex items-center gap-1.5"><i class="fa-solid fa-tags"></i> Variables disponibles en las plantillas:</p>
+                    <p class="font-mono text-[11px] mt-1 text-purple-800">{nombre}, {apellido}, {cedula}, {calle}, {casa}, {fecha}</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Modelo Residencia -->
+                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h4 class="font-black text-xs text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-house-chimney text-purple-600"></i> Constancia de Residencia (.docx)
+                            </h4>
+                            <div class="flex items-center gap-2 mt-2">
+                                <input type="file" id="file-word-residencia" accept=".docx" class="text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-purple-600 file:text-white hover:file:bg-purple-700 cursor-pointer">
+                                <button type="button" onclick="procesarArchivoWord('Residencia')" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg text-xs shadow transition whitespace-nowrap touch-manipulation">
+                                    Extraer
+                                </button>
+                            </div>
+                        </div>
+                        <textarea id="txt-modelo-residencia" rows="6" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono resize-y focus:outline-none focus:ring-2 focus:ring-purple-500"></textarea>
+                    </div>
+
+                    <!-- Modelo Buena Conducta -->
+                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h4 class="font-black text-xs text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-certificate text-amber-600"></i> Constancia de Buena Conducta (.docx)
+                            </h4>
+                            <div class="flex items-center gap-2 mt-2">
+                                <input type="file" id="file-word-conducta" accept=".docx" class="text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-amber-600 file:text-white hover:file:bg-amber-700 cursor-pointer">
+                                <button type="button" onclick="procesarArchivoWord('Buena Conducta')" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-xs shadow transition whitespace-nowrap touch-manipulation">
+                                    Extraer
+                                </button>
+                            </div>
+                        </div>
+                        <textarea id="txt-modelo-conducta" rows="6" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono resize-y focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="button" onclick="guardarModelosTexto()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black rounded-xl text-xs shadow transition flex items-center gap-2 touch-manipulation">
+                        <i class="fa-solid fa-floppy-disk"></i> Guardar Cambios en Plantillas
+                    </button>
+                </div>
+
+                <!-- Control de Permisos para Operadores -->
+                <div class="border-t border-slate-100 pt-4">
+                    <h3 class="font-black text-xs text-slate-700 mb-2 uppercase tracking-wider">Permisos de Descarga</h3>
+                    <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                        <label class="flex items-center gap-3 text-xs font-bold text-slate-800 cursor-pointer">
+                            <input type="checkbox" id="permiso-descargas-documentos" onchange="guardarConfiguracionPermisos()" class="w-4 h-4 text-indigo-600 rounded">
+                            <span>Autorizar a usuarios No Administradores (Operadores) a descargar Constancias de Residencia y Buena Conducta.</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- SECCIÓN 5: RESPALDO Y EXPORTACIÓN          -->
+            <!-- ========================================== -->
+            <div id="sec-respaldo" class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5 hidden">
+                <div class="border-b border-slate-100 pb-3">
+                    <h2 class="text-base font-black text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-shield-halved text-indigo-600"></i> Copias de Seguridad (Backup) y Exportación de Datos
+                    </h2>
+                    <p class="text-xs text-slate-500">Descarga y restaura la base de datos de tu comunidad para evitar pérdidas de información.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- Exportar JSON -->
+                    <div class="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-100 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h4 class="font-black text-xs text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-file-code text-indigo-600"></i> Respaldo Completo (.JSON)
+                            </h4>
+                            <p class="text-xs text-slate-600 mt-1">Descarga todos los habitantes, usuarios, plantillas y permisos en un archivo de respaldo seguro.</p>
+                        </div>
+                        <button type="button" onclick="exportarBackupJSON()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-2 rounded-xl text-xs shadow transition flex items-center justify-center gap-2 touch-manipulation">
+                            <i class="fa-solid fa-download"></i> Descargar Respaldo JSON
+                        </button>
+                    </div>
+
+                    <!-- Importar JSON -->
+                    <div class="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-100 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h4 class="font-black text-xs text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-upload text-emerald-600"></i> Restaurar desde JSON
+                            </h4>
+                            <p class="text-xs text-slate-600 mt-1">Carga un archivo de respaldo previo para restablecer el censo en esta o cualquier otra computadora.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="file" id="import-json-file" accept=".json" class="text-xs file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer">
+                            <button type="button" onclick="procesarImportacionJSON()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-lg text-xs shadow transition whitespace-nowrap touch-manipulation">
+                                Restaurar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Exportar Excel -->
+                    <div class="p-4 bg-sky-50/50 rounded-2xl border border-sky-100 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h4 class="font-black text-xs text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-file-excel text-sky-600"></i> Planilla para Excel (.xls)
+                            </h4>
+                            <p class="text-xs text-slate-600 mt-1">Genera una tabla tabulada lista para abrir e imprimir en Microsoft Excel.</p>
+                        </div>
+                        <button type="button" onclick="exportarDatosExcel()" class="w-full bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-bold py-2 rounded-xl text-xs shadow transition flex items-center justify-center gap-2 touch-manipulation">
+                            <i class="fa-solid fa-download"></i> Descargar Tabla Excel
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Zona de Pruebas y Reinicio -->
+                <div class="border-t border-rose-100 pt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h4 class="font-black text-xs text-rose-700">Zona de Administración y Pruebas</h4>
+                        <p class="text-[11px] text-slate-500">Puedes cargar habitantes de prueba para evaluar la emisión de constancias o reiniciar la base de datos.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="cargarDatosDemoSAG()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-1.5 px-3 rounded-xl text-xs transition touch-manipulation">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Cargar Datos Demo
+                        </button>
+                        <button type="button" onclick="confirmarReinicioCenso()" class="bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold py-1.5 px-3 rounded-xl text-xs transition touch-manipulation">
+                            <i class="fa-solid fa-trash-can mr-1"></i> Reiniciar Base de Datos
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ================================================== -->
+    <!-- LOGICA JAVASCRIPT SEGURA Y MODULAR S.A.G.          -->
+    <!-- ================================================== -->
+    <script>
+        /**
+         * SISTEMA S.A.G. - GESTIÓN Y CENSO COMUNITARIO
+         * Versión 2.0 Pro - Secure Single File Architecture
+         */
+
+        let rolActual = "";
+        let usuarioActual = "";
+        let usuarioCedulaActual = "";
+        let filaSeleccionadaId = null;
+
+        const modeloResidenciaDefecto = "Quienes suscriben, miembros activos del Consejo Comunal de esta entidad local, hacen constar por medio de la presente que el/la ciudadano(a): {nombre} {apellido}, titular de la Cédula de Identidad N° V-{cedula}, reside formal e ininterrumpidamente en los linderos de nuestra comunidad, específicamente en la Calle/Vereda {calle}, Casa N° {casa}.\n\nConstancia fehaciente que se expide a petición de la parte interesada, de forma automatizada y con validación tecnológica correspondiente en San Felipe, a los {fecha}.";
+        const modeloConductaDefecto = "Por medio de la presente, este órgano de gestión comunitaria certifica de forma expresa que el/la ciudadano(a): {nombre} {apellido}, portador de la Cédula de Identidad N° V-{cedula}, ha demostrado habitar bajo una conducta intachable, pacífica, con plenos valores ciudadanos y de total colaboración recíproca con el colectivo vecinal de nuestra localidad.\n\nEvidencia formal que se emite para los fines legales pertinentes del interesado en San Felipe, a los {fecha}.";
+
+        // UTILIDAD DE SEGURIDAD CONTRA XSS (ESCAPE DE HTML)
+        function escapeHTML(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // SISTEMA DE TOAST NOTIFICATIONS
+        function showToast(message, type = 'info', duration = 3200) {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+
+            const toast = document.createElement('div');
+            toast.className = `toast-enter pointer-events-auto flex items-center gap-3 p-3.5 rounded-xl shadow-xl border text-xs font-semibold text-white transition-all`;
+
+            let icon = 'fa-info-circle';
+            let bgClass = 'bg-slate-900 border-slate-700';
+
+            if (type === 'success') {
+                icon = 'fa-circle-check';
+                bgClass = 'bg-emerald-600 border-emerald-500';
+            } else if (type === 'error') {
+                icon = 'fa-triangle-exclamation';
+                bgClass = 'bg-rose-600 border-rose-500';
+            } else if (type === 'warning') {
+                icon = 'fa-circle-exclamation';
+                bgClass = 'bg-amber-600 border-amber-500';
+            }
+
+            toast.classList.add(...bgClass.split(' '));
+            toast.innerHTML = `
+                <i class="fa-solid ${icon} text-base shrink-0"></i>
+                <div class="flex-1">${escapeHTML(message)}</div>
+                <button type="button" class="text-white/80 hover:text-white shrink-0 ml-2">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            `;
+
+            const closeBtn = toast.querySelector('button');
+            closeBtn.onclick = () => removeToast(toast);
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                removeToast(toast);
+            }, duration);
+        }
+
+        function removeToast(toast) {
+            if (!toast || toast.dataset.closing) return;
+            toast.dataset.closing = "true";
+            toast.classList.remove('toast-enter');
+            toast.classList.add('toast-exit');
+            setTimeout(() => {
+                if (toast.parentNode) toast.parentNode.removeChild(toast);
+            }, 200);
+        }
+
+        // SISTEMA DE MODALES PERSONALIZADOS
+        function openModal({ title, bodyHTML, confirmText = 'Aceptar', confirmClass = 'bg-indigo-600 hover:bg-indigo-700', showCancel = true, onConfirm = null }) {
+            const backdrop = document.getElementById('appModalBackdrop');
+            const titleEl = document.getElementById('modalTitle');
+            const bodyEl = document.getElementById('modalBody');
+            const footerEl = document.getElementById('modalFooter');
+
+            titleEl.innerHTML = title;
+            bodyEl.innerHTML = bodyHTML;
+            footerEl.innerHTML = '';
+
+            if (showCancel) {
+                const cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.className = 'px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition touch-manipulation';
+                cancelBtn.textContent = 'Cancelar';
+                cancelBtn.onclick = closeModal;
+                footerEl.appendChild(cancelBtn);
+            }
+
+            if (onConfirm) {
+                const okBtn = document.createElement('button');
+                okBtn.type = 'button';
+                okBtn.className = `px-4 py-2 text-white font-bold rounded-xl text-xs shadow transition touch-manipulation ${confirmClass}`;
+                okBtn.textContent = confirmText;
+                okBtn.onclick = () => {
+                    const shouldClose = onConfirm();
+                    if (shouldClose !== false) closeModal();
+                };
+                footerEl.appendChild(okBtn);
+            }
+
+            backdrop.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            const backdrop = document.getElementById('appModalBackdrop');
+            backdrop.classList.add('hidden');
+        }
+
+        // INICIALIZACIÓN DE LA BASE DE DATOS LOCAL
+        function initDB() {
+            if (!localStorage.getItem('sag_usuarios')) {
+                const usuariosIniciales = [
+                    { cedula: "admin", nombre: "Administrador General", password: btoa("1234"), rol: "admin" }
+                ];
+                localStorage.setItem('sag_usuarios', JSON.stringify(usuariosIniciales));
+            }
+            if (!localStorage.getItem('sag_habitantes')) {
+                localStorage.setItem('sag_habitantes', JSON.stringify([]));
+            }
+            if (!localStorage.getItem('sag_permisos')) {
+                localStorage.setItem('sag_permisos', JSON.stringify({ permitirConstancias: true }));
+            }
+            if (!localStorage.getItem('sag_modelo_residencia')) {
+                localStorage.setItem('sag_modelo_residencia', modeloResidenciaDefecto);
+            }
+            if (!localStorage.getItem('sag_modelo_conducta')) {
+                localStorage.setItem('sag_modelo_conducta', modeloConductaDefecto);
+            }
+        }
+
+        function getUsuarios() { return JSON.parse(localStorage.getItem('sag_usuarios')) || []; }
+        function saveUsuarios(data) { localStorage.setItem('sag_usuarios', JSON.stringify(data)); }
+        function getHabitantes() { return JSON.parse(localStorage.getItem('sag_habitantes')) || []; }
+        function saveHabitantes(data) { localStorage.setItem('sag_habitantes', JSON.stringify(data)); }
+        function getPermisos() { return JSON.parse(localStorage.getItem('sag_permisos')) || { permitirConstancias: true }; }
+
+        // INICIO DE SESIÓN
+        function handleLoginSubmit(e) {
+            e.preventDefault();
+            const rol = document.getElementById('login-rol').value;
+            const user = document.getElementById('login-user').value.trim();
+            const pass = document.getElementById('login-pass').value.trim();
+
+            if (!user || !pass) {
+                showToast("Por favor ingresa usuario y contraseña.", "warning");
+                return;
+            }
+
+            const usuarios = getUsuarios();
+            const passCodificada = btoa(pass);
+            const cuentaValida = usuarios.find(u => u.cedula === user && u.password === passCodificada && u.rol === rol);
+
+            if (cuentaValida) {
+                rolActual = cuentaValida.rol;
+                usuarioActual = cuentaValida.nombre;
+                usuarioCedulaActual = cuentaValida.cedula;
+
+                document.getElementById('lbl-usuario-actual').textContent = usuarioActual;
+                document.getElementById('lbl-rol-actual').textContent = rolActual === 'admin' ? "Administrador Principal" : "Operador Comunal";
+
+                aplicarRestriccionesDeRol();
+
+                document.getElementById('login-view').classList.add('hidden');
+                document.getElementById('login-view').classList.remove('flex');
+                document.getElementById('dashboard-view').classList.remove('hidden');
+                document.getElementById('dashboard-view').classList.add('flex');
+
+                mostrarSeccion('estadisticas');
+                showToast(`¡Bienvenido(a), ${usuarioActual}!`, "success");
+            } else {
+                showToast("Error: Credenciales incorrectas o rol no coincidente.", "error");
+            }
+        }
+
+        function cerrarSesion() {
+            document.getElementById('login-user').value = '';
+            document.getElementById('login-pass').value = '';
+            document.getElementById('dashboard-view').classList.add('hidden');
+            document.getElementById('dashboard-view').classList.remove('flex');
+            document.getElementById('login-view').classList.remove('hidden');
+            document.getElementById('login-view').classList.add('flex');
+            showToast("Sesión cerrada correctamente.", "info");
+        }
+
+        function aplicarRestriccionesDeRol() {
+            const btnUsuarios = document.getElementById('nav-btn-usuarios');
+            const btnPermisos = document.getElementById('nav-btn-permisos');
+            const btnEliminar = document.getElementById('btn-eliminar-habitante');
+            const contenedorSelectorAdmin = document.getElementById('form-group-admin-operador');
+            const config = getPermisos();
+
+            if (rolActual === "admin") {
+                btnUsuarios.classList.remove('hidden');
+                btnPermisos.classList.remove('hidden');
+                btnEliminar.classList.remove('hidden');
+                document.getElementById('btn-doc-residencia').disabled = false;
+                document.getElementById('btn-doc-conducta').disabled = false;
+                contenedorSelectorAdmin.classList.remove('hidden');
+                poblarSelectorOperadoresAdmin();
+            } else {
+                btnUsuarios.classList.add('hidden');
+                btnPermisos.classList.add('hidden');
+                btnEliminar.classList.add('hidden');
+                document.getElementById('btn-doc-residencia').disabled = !config.permitirConstancias;
+                document.getElementById('btn-doc-conducta').disabled = !config.permitirConstancias;
+                contenedorSelectorAdmin.classList.add('hidden');
+            }
+        }
+
+        function poblarSelectorOperadoresAdmin() {
+            const selectOperador = document.getElementById('reg-admin-operador');
+            if (!selectOperador) return;
+            selectOperador.innerHTML = '';
+            getUsuarios().forEach(u => {
+                const option = document.createElement('option');
+                option.value = u.cedula;
+                option.textContent = `${u.nombre} (${u.cedula} - ${u.rol === 'admin' ? 'Admin' : 'Operador'})`;
+                selectOperador.appendChild(option);
+            });
+        }
+
+        // CONTROL DE SECCIONES DEL DASHBOARD
+        function mostrarSeccion(sec) {
+            const secciones = ['estadisticas', 'registro', 'consulta', 'usuarios', 'permisos', 'respaldo'];
+            secciones.forEach(s => {
+                const el = document.getElementById(`sec-${s}`);
+                const btn = document.getElementById(`nav-btn-${s}`);
+                if (el) el.classList.add('hidden');
+                if (btn) {
+                    btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-sm');
+                    btn.classList.add('text-slate-300');
+                }
+            });
+
+            const activeEl = document.getElementById(`sec-${sec}`);
+            const activeBtn = document.getElementById(`nav-btn-${sec}`);
+
+            if (activeEl) activeEl.classList.remove('hidden');
+            if (activeBtn) {
+                activeBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
+                activeBtn.classList.remove('text-slate-300');
+            }
+
+            if (sec === 'estadisticas') actualizarEstadisticas();
+            if (sec === 'registro') {
+                limpiarFormulario();
+                if (rolActual === 'admin') {
+                    poblarSelectorOperadoresAdmin();
+                    document.getElementById('reg-admin-operador').value = usuarioCedulaActual;
+                }
+            }
+            if (sec === 'consulta') cargarTabla();
+            if (sec === 'usuarios') cargarUsuariosSistema();
+            if (sec === 'permisos') {
+                document.getElementById('permiso-descargas-documentos').checked = getPermisos().permitirConstancias;
+                document.getElementById('txt-modelo-residencia').value = localStorage.getItem('sag_modelo_residencia') || modeloResidenciaDefecto;
+                document.getElementById('txt-modelo-conducta').value = localStorage.getItem('sag_modelo_conducta') || modeloConductaDefecto;
+            }
+        }
+
+        // ==========================================
+        // CÁLCULO DE MÉTRICAS Y ESTADÍSTICAS COMUNALES
+        // ==========================================
+        function actualizarEstadisticas() {
+            let habitantes = getHabitantes();
+            if (rolActual !== 'admin') {
+                habitantes = habitantes.filter(h => h.operador_cedula === usuarioCedulaActual);
+            }
+
+            const total = habitantes.length;
+            let totalClap = 0;
+            let totalGas = 0;
+            let totalSalud = 0;
+            const callesMap = {};
+
+            habitantes.forEach(h => {
+                // CLAP
+                if (h.clap && h.clap !== 'No') {
+                    const cant = parseInt(h.clap) || 1;
+                    totalClap += cant;
+                }
+                // Gas
+                if (h.gas && h.gas !== 'No') {
+                    totalGas += 1;
+                }
+                // Salud vulnerable
+                if ((h.enfermedades && h.enfermedades !== 'Ninguna' && h.enfermedades.trim()) || 
+                    (h.ancianos && h.ancianos !== 'Ninguno' && h.ancianos.trim())) {
+                    totalSalud += 1;
+                }
+                // Calles
+                const calle = (h.calle || 'Sin Asignar').trim();
+                callesMap[calle] = (callesMap[calle] || 0) + 1;
+            });
+
+            document.getElementById('stat-total-habitantes').textContent = total;
+            document.getElementById('stat-total-clap').textContent = totalClap;
+            document.getElementById('stat-total-gas').textContent = totalGas;
+            document.getElementById('stat-total-salud').textContent = totalSalud;
+
+            const callesContainer = document.getElementById('stat-calles-container');
+            callesContainer.innerHTML = '';
+
+            const keys = Object.keys(callesMap);
+            if (keys.length === 0) {
+                callesContainer.innerHTML = '<p class="text-slate-400 col-span-full">No hay calles registradas aún.</p>';
+                return;
+            }
+
+            keys.sort().forEach(calle => {
+                callesContainer.innerHTML += `
+                    <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex justify-between items-center">
+                        <span class="font-bold text-slate-700 truncate" title="${escapeHTML(calle)}">${escapeHTML(calle)}</span>
+                        <span class="px-2 py-0.5 bg-indigo-100 text-indigo-800 rounded-full font-black text-[11px]">${callesMap[calle]} hab.</span>
+                    </div>
+                `;
+            });
+        }
+
+        // ==========================================
+        // GESTIÓN DEL CENSO DE HABITANTES
+        // ==========================================
+        function toggleClap() {
+            const chk = document.getElementById('chk-clap');
+            const select = document.getElementById('reg-clap-cant');
+            select.disabled = !chk.checked;
+            if (chk.checked && !select.value) select.value = "1";
+        }
+
+        function toggleGas() {
+            const isChecked = document.getElementById('chk-gas').checked;
+            const gasOpts = document.getElementById('gas-options');
+            if (isChecked) gasOpts.classList.remove('hidden');
+            else gasOpts.classList.add('hidden');
+        }
+
+        function guardarRegistro(e) {
+            if (e) e.preventDefault();
+
+            const cedula = document.getElementById('reg-cedula').value.trim();
+            const nombre = document.getElementById('reg-nombre').value.trim();
+            const apellido = document.getElementById('reg-apellido').value.trim();
+
+            if (!cedula || !nombre || !apellido) {
+                showToast("Nombres, Apellidos y Cédula son obligatorios.", "warning");
+                return;
+            }
+
+            let clapData = document.getElementById('chk-clap').checked ? 
+                (document.getElementById('reg-clap-cant').value || "1") + " Bolsas" : "No";
+
+            let gasData = "No";
+            if (document.getElementById('chk-gas').checked) {
+                const tipoGas = document.querySelector('input[name="tipo_gas"]:checked')?.value || "Gas Charini";
+                const pesoGas = document.getElementById('reg-peso-gas').value;
+                const cilindros = document.getElementById('reg-gas-cilindros').value;
+                gasData = `${tipoGas} (${cilindros} Cil) - ${pesoGas}`;
+            }
+
+            let db = getHabitantes();
+            const idExistente = document.getElementById('reg-id').value;
+            let operadorAsignado = rolActual === "admin" ? 
+                document.getElementById('reg-admin-operador').value : usuarioCedulaActual;
+
+            const habitante = {
+                id: idExistente || Date.now().toString(),
+                nombre,
+                apellido,
+                cedula,
+                telefono: document.getElementById('reg-pref').value + "-" + document.getElementById('reg-tlf').value.trim(),
+                casa: document.getElementById('reg-casa').value.trim(),
+                calle: document.getElementById('reg-calle').value.trim(),
+                correo: document.getElementById('reg-correo').value.trim(),
+                clap: clapData,
+                gas: gasData,
+                familiares: document.getElementById('reg-fam').value.trim(),
+                ancianos: document.getElementById('reg-anc').value.trim(),
+                enfermedades: document.getElementById('reg-enf').value.trim(),
+                medicamentos: document.getElementById('reg-med').value.trim(),
+                operador_cedula: operadorAsignado
+            };
+
+            if (!idExistente && db.find(h => h.cedula === cedula)) {
+                showToast("Esta cédula ya se encuentra registrada en el censo.", "error");
+                return;
+            }
+
+            db = db.filter(h => h.id !== habitante.id);
+            db.push(habitante);
+            saveHabitantes(db);
+
+            showToast("Habitante guardado exitosamente en el censo.", "success");
+            limpiarFormulario();
+            mostrarSeccion('consulta');
+        }
+
+        function limpiarFormulario() {
+            document.querySelectorAll('#sec-registro input[type="text"]').forEach(i => i.value = '');
+            document.getElementById('reg-id').value = '';
+            document.getElementById('reg-correo').value = '';
+            document.getElementById('chk-clap').checked = false;
+            document.getElementById('chk-gas').checked = false;
+            document.getElementById('form-registro-title').textContent = "Planilla de Registro de Habitante";
+            toggleClap();
+            toggleGas();
+        }
+
+        function cargarTabla() {
+            const termino = (document.getElementById('search-input')?.value || '').toLowerCase().trim();
+            const tbody = document.getElementById('tabla-habitantes-body');
+            const emptyMsg = document.getElementById('empty-habitantes-msg');
+            tbody.innerHTML = "";
+            filaSeleccionadaId = null;
+
+            let db = getHabitantes();
+            if (rolActual !== 'admin') db = db.filter(h => h.operador_cedula === usuarioCedulaActual);
+
+            if (termino) {
+                db = db.filter(h => 
+                    h.cedula.toLowerCase().includes(termino) || 
+                    h.apellido.toLowerCase().includes(termino) || 
+                    h.nombre.toLowerCase().includes(termino) ||
+                    (h.calle && h.calle.toLowerCase().includes(termino))
+                );
+            }
+
+            if (db.length === 0) {
+                emptyMsg.classList.remove('hidden');
+                return;
+            }
+            emptyMsg.classList.add('hidden');
+
+            db.forEach(h => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition border-b border-slate-100";
+                tr.innerHTML = `
+                    <td class="p-3 font-bold text-slate-800">${escapeHTML(h.cedula)}</td>
+                    <td class="p-3">${escapeHTML(h.nombre)}</td>
+                    <td class="p-3">${escapeHTML(h.apellido)}</td>
+                    <td class="p-3">${escapeHTML(h.calle)}</td>
+                    <td class="p-3">${escapeHTML(h.casa)}</td>
+                    <td class="p-3 text-slate-600">${escapeHTML(h.telefono)}</td>
+                    <td class="p-3 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">${escapeHTML(h.operador_cedula || 'admin')}</span></td>
+                `;
+                tr.onclick = function () {
+                    document.querySelectorAll('#tabla-habitantes-body tr').forEach(r => r.classList.remove('selected-row'));
+                    tr.classList.add('selected-row');
+                    filaSeleccionadaId = h.id;
+                };
+                tbody.appendChild(tr);
+            });
+        }
+
+        function editarSeleccionado() {
+            if (!filaSeleccionadaId) {
+                showToast("Por favor selecciona una fila en la tabla primero.", "warning");
+                return;
+            }
+            const h = getHabitantes().find(x => x.id === filaSeleccionadaId);
+            if (h) {
+                mostrarSeccion('registro');
+                document.getElementById('form-registro-title').textContent = "Editar Datos del Habitante";
+                document.getElementById('reg-id').value = h.id;
+                document.getElementById('reg-nombre').value = h.nombre;
+                document.getElementById('reg-apellido').value = h.apellido;
+                document.getElementById('reg-cedula').value = h.cedula;
+                if (rolActual === 'admin') document.getElementById('reg-admin-operador').value = h.operador_cedula || 'admin';
+
+                const tlfParts = (h.telefono || '').split("-");
+                if (tlfParts.length > 1) {
+                    document.getElementById('reg-pref').value = tlfParts[0];
+                    document.getElementById('reg-tlf').value = tlfParts[1];
+                }
+                document.getElementById('reg-casa').value = h.casa || '';
+                document.getElementById('reg-calle').value = h.calle || '';
+                document.getElementById('reg-correo').value = h.correo || '';
+                document.getElementById('reg-fam').value = h.familiares || '';
+                document.getElementById('reg-anc').value = h.ancianos || '';
+                document.getElementById('reg-enf').value = h.enfermedades || '';
+                document.getElementById('reg-med').value = h.medicamentos || '';
+
+                if (h.clap && h.clap !== 'No') {
+                    document.getElementById('chk-clap').checked = true;
+                    toggleClap();
+                    document.getElementById('reg-clap-cant').value = parseInt(h.clap) || '1';
+                }
+
+                if (h.gas && h.gas !== 'No') {
+                    document.getElementById('chk-gas').checked = true;
+                    toggleGas();
+                }
+
+                window.scrollTo({ top: 80, behavior: 'smooth' });
+            }
+        }
+
+        function eliminarSeleccionado() {
+            if (!filaSeleccionadaId) {
+                showToast("Selecciona un habitante en la tabla para eliminar.", "warning");
+                return;
+            }
+            const h = getHabitantes().find(x => x.id === filaSeleccionadaId);
+            if (!h) return;
+
+            openModal({
+                title: '<i class="fa-solid fa-triangle-exclamation text-rose-600"></i> ¿Eliminar Habitante del Censo?',
+                bodyHTML: `<p>¿Confirmas la eliminación del registro de <strong>${escapeHTML(h.nombre)} ${escapeHTML(h.apellido)}</strong> (C.I: ${escapeHTML(h.cedula)})?</p>`,
+                confirmText: 'Sí, Eliminar',
+                confirmClass: 'bg-rose-600 hover:bg-rose-700',
+                onConfirm: () => {
+                    let db = getHabitantes();
+                    db = db.filter(x => x.id !== filaSeleccionadaId);
+                    saveHabitantes(db);
+                    cargarTabla();
+                    showToast("Registro eliminado del censo.", "info");
+                }
+            });
+        }
+
+        // ==========================================
+        // CONTROL DE OPERADORES Y USUARIOS
+        // ==========================================
+        function registrarUsuarioEspecifico(e) {
+            e.preventDefault();
+            const ced = document.getElementById('user-cedula').value.trim();
+            const nom = document.getElementById('user-nombre').value.trim();
+            const pwd = document.getElementById('user-pass').value.trim();
+            const rol = document.getElementById('user-rol').value;
+
+            if (!ced || !nom || !pwd) {
+                showToast("Completa todos los campos requeridos.", "warning");
+                return;
+            }
+
+            const db = getUsuarios();
+            if (db.find(u => u.cedula === ced)) {
+                showToast("Ya existe un usuario registrado con esta cédula.", "error");
+                return;
+            }
+
+            db.push({ cedula: ced, nombre: nom, password: btoa(pwd), rol: rol });
+            saveUsuarios(db);
+            showToast(`Cuenta para "${nom}" creada exitosamente.`, "success");
+
+            document.getElementById('user-cedula').value = '';
+            document.getElementById('user-nombre').value = '';
+            document.getElementById('user-pass').value = '';
+            cargarUsuariosSistema();
+        }
+
+        function cargarUsuariosSistema() {
+            const tbody = document.getElementById('tabla-usuarios-sistema');
+            tbody.innerHTML = '';
+            getUsuarios().forEach(u => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition border-b border-slate-100";
+                let botonEliminar = u.cedula !== 'admin' ?
+                    `<button type="button" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg text-xs font-bold transition flex items-center gap-1 mx-auto" onclick="eliminarUsuarioSistema('${escapeHTML(u.cedula)}')"><i class="fa-solid fa-trash"></i> Eliminar</button>` :
+                    `<span class="text-slate-400 font-bold text-[11px] italic">Protegido</span>`;
+
+                tr.innerHTML = `
+                    <td class="p-3 font-bold text-slate-800">${escapeHTML(u.cedula)}</td>
+                    <td class="p-3">${escapeHTML(u.nombre)}</td>
+                    <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${u.rol === 'admin' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'}">${u.rol === 'admin' ? 'Administrador' : 'Operador'}</span></td>
+                    <td class="p-3 text-center">${botonEliminar}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function eliminarUsuarioSistema(cedulaUsuario) {
+            openModal({
+                title: '<i class="fa-solid fa-user-xmark text-rose-600"></i> ¿Eliminar Cuenta de Usuario?',
+                bodyHTML: `<p>¿Confirmas la eliminación del usuario con cédula <strong>${escapeHTML(cedulaUsuario)}</strong>?</p>`,
+                confirmText: 'Sí, Eliminar Cuenta',
+                confirmClass: 'bg-rose-600 hover:bg-rose-700',
+                onConfirm: () => {
+                    let db = getUsuarios();
+                    db = db.filter(u => u.cedula !== cedulaUsuario);
+                    saveUsuarios(db);
+                    showToast("Usuario eliminado correctamente.", "info");
+                    cargarUsuariosSistema();
+                }
+            });
+        }
+
+        function guardarConfiguracionPermisos() {
+            const checked = document.getElementById('permiso-descargas-documentos').checked;
+            localStorage.setItem('sag_permisos', JSON.stringify({ permitirConstancias: checked }));
+            showToast("Configuración de permisos de descarga actualizada.", "success");
+        }
+
+        // ==========================================
+        // PLANTILLAS WORD (.DOCX) CON MAMMOTH.JS
+        // ==========================================
+        function procesarArchivoWord(tipo) {
+            const inputId = tipo === 'Residencia' ? 'file-word-residencia' : 'file-word-conducta';
+            const textareaId = tipo === 'Residencia' ? 'txt-modelo-residencia' : 'txt-modelo-conducta';
+            const fileInput = document.getElementById(inputId);
+
+            if (!fileInput.files || fileInput.files.length === 0) {
+                showToast("Selecciona un archivo Word .docx primero.", "warning");
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            reader.onload = function (loadEvent) {
+                const arrayBuffer = loadEvent.target.result;
+
+                mammoth.extractRawText({ arrayBuffer: arrayBuffer })
+                    .then(function (result) {
+                        const textoExtraido = result.value.trim();
+                        if (!textoExtraido) {
+                            showToast("El archivo parece estar vacío o no contiene texto legible.", "warning");
+                            return;
+                        }
+
+                        document.getElementById(textareaId).value = textoExtraido;
+                        const claveLocal = tipo === 'Residencia' ? 'sag_modelo_residencia' : 'sag_modelo_conducta';
+                        localStorage.setItem(claveLocal, textoExtraido);
+
+                        showToast(`Plantilla de ${tipo} extraída y guardada con éxito.`, "success");
+                    })
+                    .catch(function (err) {
+                        console.error(err);
+                        showToast("Error al procesar el archivo Word. Asegúrate de que sea un .docx válido.", "error");
+                    });
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        function guardarModelosTexto() {
+            const resTxt = document.getElementById('txt-modelo-residencia').value.trim();
+            const conTxt = document.getElementById('txt-modelo-conducta').value.trim();
+
+            if (!resTxt || !conTxt) {
+                showToast("Las plantillas no pueden estar vacías.", "warning");
+                return;
+            }
+
+            localStorage.setItem('sag_modelo_residencia', resTxt);
+            localStorage.setItem('sag_modelo_conducta', conTxt);
+            showToast("Plantillas oficiales guardadas exitosamente.", "success");
+        }
+
+        // ==========================================
+        // EXPORTACIÓN A EXCEL Y RESPALDO JSON
+        // ==========================================
+        function exportarDatosExcel() {
+            const db = getHabitantes();
+            if (db.length === 0) {
+                showToast("No hay datos en el censo para exportar.", "warning");
+                return;
+            }
+            let datosFiltrados = rolActual === "admin" ? db : db.filter(h => h.operador_cedula === usuarioCedulaActual);
+            if (datosFiltrados.length === 0) {
+                showToast("No tienes registros asociados a tu cuenta de operador.", "warning");
+                return;
+            }
+
+            let excelTemplate = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><style>th { background-color: #1e293b; color: white; font-weight: bold; border: 0.5pt solid #cbd5e1; text-align: center; } td { border: 0.5pt solid #cbd5e1; }</style></head><body><table><thead><tr><th>Cédula</th><th>Nombres</th><th>Apellidos</th><th>Teléfono</th><th>Calle</th><th>Casa</th><th>Correo</th><th>CLAP</th><th>Gas</th><th>Familia</th><th>Grupos Vulnerables</th><th>Enfermedades</th><th>Medicina</th><th>Registrador</th></tr></thead><tbody>`;
+            datosFiltrados.forEach(h => {
+                excelTemplate += `<tr><td>${escapeHTML(h.cedula)}</td><td>${escapeHTML(h.nombre)}</td><td>${escapeHTML(h.apellido)}</td><td>${escapeHTML(h.telefono)}</td><td>${escapeHTML(h.calle)}</td><td>${escapeHTML(h.casa)}</td><td>${escapeHTML(h.correo || 'N/P')}</td><td>${escapeHTML(h.clap)}</td><td>${escapeHTML(h.gas)}</td><td>${escapeHTML(h.familiares || 'Ninguno')}</td><td>${escapeHTML(h.ancianos || 'Ninguno')}</td><td>${escapeHTML(h.enfermedades || 'Ninguna')}</td><td>${escapeHTML(h.medicamentos || 'Ninguno')}</td><td>${escapeHTML(h.operador_cedula || 'admin')}</td></tr>`;
+            });
+            excelTemplate += `</tbody></table></body></html>`;
+
+            const blob = new Blob([excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+            const link = document.createElement("a");
+            const dateStr = new Date().toISOString().slice(0, 10);
+            link.setAttribute("href", URL.createObjectURL(blob));
+            link.setAttribute("download", `Censo_SAG_${rolActual}_${dateStr}.xls`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast("Reporte Excel descargado.", "success");
+        }
+
+        function exportarBackupJSON() {
+            const data = {
+                version: "2.0",
+                exportedAt: new Date().toISOString(),
+                usuarios: getUsuarios(),
+                habitantes: getHabitantes(),
+                permisos: getPermisos(),
+                modeloResidencia: localStorage.getItem('sag_modelo_residencia') || modeloResidenciaDefecto,
+                modeloConducta: localStorage.getItem('sag_modelo_conducta') || modeloConductaDefecto
+            };
+
+            const jsonStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(data, null, 2));
+            const dlAnchor = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            dlAnchor.setAttribute("href", jsonStr);
+            dlAnchor.setAttribute("download", `backup_SAG_comunidad_${dateStr}.json`);
+            document.body.appendChild(dlAnchor);
+            dlAnchor.click();
+            dlAnchor.remove();
+
+            showToast("Copia de seguridad descargada exitosamente.", "success");
+        }
+
+        function procesarImportacionJSON() {
+            const fileInput = document.getElementById('import-json-file');
+            if (!fileInput.files || fileInput.files.length === 0) {
+                showToast("Selecciona un archivo .json de respaldo.", "warning");
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || !Array.isArray(parsed.habitantes) || !Array.isArray(parsed.usuarios)) {
+                        throw new Error("Estructura de respaldo no válida.");
+                    }
+
+                    openModal({
+                        title: '<i class="fa-solid fa-triangle-exclamation text-amber-500"></i> Confirmar Restauración del Censo',
+                        bodyHTML: `
+                            <p>Se restaurará la siguiente información en el sistema:</p>
+                            <ul class="list-disc pl-5 my-2 space-y-1 text-xs">
+                                <li><strong>${parsed.habitantes.length}</strong> habitantes en el censo.</li>
+                                <li><strong>${parsed.usuarios.length}</strong> cuentas de usuarios/operadores.</li>
+                            </ul>
+                            <p class="text-rose-600 font-bold text-xs">⚠️ Los datos actuales del navegador serán reemplazados por los del archivo.</p>
+                        `,
+                        confirmText: 'Sí, Reemplazar y Restaurar',
+                        confirmClass: 'bg-emerald-600 hover:bg-emerald-700',
+                        onConfirm: () => {
+                            saveHabitantes(parsed.habitantes);
+                            saveUsuarios(parsed.usuarios);
+                            if (parsed.permisos) localStorage.setItem('sag_permisos', JSON.stringify(parsed.permisos));
+                            if (parsed.modeloResidencia) localStorage.setItem('sag_modelo_residencia', parsed.modeloResidencia);
+                            if (parsed.modeloConducta) localStorage.setItem('sag_modelo_conducta', parsed.modeloConducta);
+
+                            fileInput.value = '';
+                            actualizarEstadisticas();
+                            cargarTabla();
+                            showToast("¡Base de datos restaurada con éxito!", "success");
+                        }
+                    });
+
+                } catch (err) {
+                    showToast("Error al leer el archivo. Asegúrate de que sea un JSON válido de S.A.G.", "error");
+                }
+            };
+
+            reader.readAsText(file);
+        }
+
+        function cargarDatosDemoSAG() {
+            openModal({
+                title: '<i class="fa-solid fa-wand-magic-sparkles text-indigo-600"></i> Cargar Habitantes Demo',
+                bodyHTML: '<p>¿Deseas poblar el sistema con 5 habitantes de ejemplo para probar la emisión de documentos y estadísticas?</p>',
+                confirmText: 'Cargar Datos Demo',
+                confirmClass: 'bg-indigo-600 hover:bg-indigo-700',
+                onConfirm: () => {
+                    const demoHabitantes = [
+                        { id: "1", nombre: "José Manuel", apellido: "Herrera Pérez", cedula: "15420111", telefono: "0414-5551122", casa: "Casa #01", calle: "Calle Bolívar", correo: "jose@correo.com", clap: "1 Bolsas", gas: "Gas Yaracuy (2 Cil) - 10 kg", familiares: "María (Esposa), Carlos (Hijo)", ancianos: "1 Adulto Mayor", enfermedades: "Hipertensión", medicamentos: "Losartán 50mg", operador_cedula: "admin" },
+                        { id: "2", nombre: "Ana Carolina", apellido: "Ramos Rivas", cedula: "18999333", telefono: "0424-6663344", casa: "Casa #12", calle: "Vereda 3", correo: "ana@correo.com", clap: "2 Bolsas", gas: "Gas Charini (1 Cil) - 18 kg", familiares: "Pedro (Hijo)", ancianos: "Ninguno", enfermedades: "Ninguna", medicamentos: "Ninguno", operador_cedula: "admin" },
+                        { id: "3", nombre: "Carlos Eduardo", apellido: "Mendoza Silva", cedula: "12333444", telefono: "0412-7778899", casa: "Casa #05", calle: "Calle Sucre", correo: "carlos@correo.com", clap: "1 Bolsas", gas: "Gas Charini (2 Cil) - 10 kg", familiares: "Elena (Esposa)", ancianos: "2 Adultos Mayores", enfermedades: "Diabetes Tipo 2", medicamentos: "Metformina 850mg", operador_cedula: "admin" },
+                        { id: "4", nombre: "Beatriz Elena", apellido: "Torres Morales", cedula: "20111222", telefono: "0416-8889900", casa: "Apto 2B", calle: "Calle Bolívar", correo: "beatriz@correo.com", clap: "1 Bolsas", gas: "No", familiares: "Lucía (Hija)", ancianos: "Ninguno", enfermedades: "Asma Bronquial", medicamentos: "Salbutamol Inhalador", operador_cedula: "admin" },
+                        { id: "5", nombre: "Luis Fernando", apellido: "Paredes Colmenarez", cedula: "14222555", telefono: "0426-1112233", casa: "Casa #20", calle: "Sector El Samán", correo: "luis@correo.com", clap: "2 Bolsas", gas: "Gas Yaracuy (3 Cil) - 10 kg", familiares: "Rosa (Madre)", ancianos: "1 Adulto Mayor", enfermedades: "Ninguna", medicamentos: "Ninguno", operador_cedula: "admin" }
+                    ];
+
+                    saveHabitantes(demoHabitantes);
+                    actualizarEstadisticas();
+                    cargarTabla();
+                    showToast("Datos de demostración cargados.", "success");
+                }
+            });
+        }
+
+        function confirmarReinicioCenso() {
+            openModal({
+                title: '<i class="fa-solid fa-triangle-exclamation text-rose-600"></i> Reiniciar Base de Datos',
+                bodyHTML: '<p class="text-rose-600 font-bold">⚠️ Esta acción eliminará permanentemente a todos los habitantes del censo y operadores registrados.</p><p class="mt-2 text-xs">¿Confirmas que deseas reiniciar el sistema a valores de fábrica?</p>',
+                confirmText: 'Sí, Borrar Todo',
+                confirmClass: 'bg-rose-600 hover:bg-rose-700',
+                onConfirm: () => {
+                    localStorage.removeItem('sag_habitantes');
+                    localStorage.removeItem('sag_usuarios');
+                    localStorage.removeItem('sag_permisos');
+                    initDB();
+                    actualizarEstadisticas();
+                    cargarTabla();
+                    cargarUsuariosSistema();
+                    showToast("Sistema reiniciado a valores iniciales.", "info");
+                }
+            });
+        }
+
+        // ==========================================================
+        // GENERACIÓN DE DOCUMENTOS PDF CON QR
+        // ==========================================================
+        function generarDocumento(tipoDoc) {
+            if (!filaSeleccionadaId) {
+                showToast("Por favor selecciona un habitante en la tabla primero.", "warning");
+                return;
+            }
+            const config = getPermisos();
+            if (rolActual !== 'admin' && !config.permitirConstancias && tipoDoc !== 'Individual') {
+                showToast("No tienes permisos para descargar este tipo de constancias.", "error");
+                return;
+            }
+
+            const h = getHabitantes().find(x => x.id === filaSeleccionadaId);
+            if (!h) {
+                showToast("Error al leer los datos del habitante.", "error");
+                return;
+            }
+
+            showToast(`Generando ${tipoDoc}...`, "info", 2000);
+
+            const qrContainer = document.createElement("div");
+            const dataQR = `S.A.G Verificacion Comunal\nDoc: ${tipoDoc}\nNombre: ${h.nombre} ${h.apellido}\nCI: ${h.cedula}\nComunidad: CONSEJO COMUNAL`;
+
+            new QRCode(qrContainer, { text: dataQR, width: 120, height: 120 });
+
+            setTimeout(() => {
+                try {
+                    const canvas = qrContainer.querySelector('canvas');
+                    if (!canvas) throw new Error("No se pudo renderizar el código QR.");
+
+                    const imgDataQR = canvas.toDataURL("image/png");
+                    const { jsPDF } = window.jspdf;
+
+                    // Formato Carta (US Letter) estándar en Venezuela: 215.9mm x 279.4mm
+                    const doc = new jsPDF({
+                        orientation: 'portrait',
+                        unit: 'mm',
+                        format: 'letter'
+                    });
+
+                    const pageWidth = doc.internal.pageSize.getWidth();   // 215.9 mm
+                    const pageHeight = doc.internal.pageSize.getHeight(); // 279.4 mm
+                    const centerX = pageWidth / 2;                        // 107.95 mm
+                    const marginX = 12;
+                    const marginY = 12;
+                    const frameWidth = pageWidth - (marginX * 2);         // 191.9 mm
+                    const frameHeight = pageHeight - (marginY * 2);       // 255.4 mm
+                    const fechaActual = new Date().toLocaleDateString('es-VE', { year: 'numeric', month: 'long', day: 'numeric' });
+
+                    // Marco exterior de la hoja perfectamente centrado
+                    doc.setDrawColor(100, 116, 139);
+                    doc.setLineWidth(0.5);
+                    doc.rect(marginX, marginY, frameWidth, frameHeight);
+
+                    // Encabezado institucional azul pizarra centrado
+                    const bannerMargin = marginX + 2;
+                    const bannerWidth = frameWidth - 4;
+                    doc.setFillColor(30, 41, 59);
+                    doc.rect(bannerMargin, marginY + 2, bannerWidth, 22, "F");
+
+                    doc.setTextColor(255, 255, 255);
+                    doc.setFontSize(12.5);
+                    doc.setFont("helvetica", "bold");
+                    doc.text("REPÚBLICA BOLIVARIANA DE VENEZUELA", centerX, marginY + 10, { align: "center" });
+                    doc.setFontSize(10.5);
+                    doc.text("CONSEJO COMUNAL - SISTEMA S.A.G.", centerX, marginY + 17, { align: "center" });
+
+                    // Título del documento
+                    doc.setTextColor(30, 41, 59);
+                    doc.setFontSize(14);
+                    doc.setFont("helvetica", "bold");
+                    doc.text(tipoDoc === 'Individual' ? "PLANILLA DE REGISTRO UNIFICADA" : `CONSEJO COMUNAL - CONSTANCIA DE ${tipoDoc.toUpperCase()}`, centerX, 47, { align: "center" });
+
+                    doc.setDrawColor(203, 213, 225);
+                    doc.setLineWidth(0.6);
+                    doc.line(centerX - 65, 51, centerX + 65, 51);
+                    doc.setTextColor(0, 0, 0);
+
+                    if (tipoDoc === 'Individual') {
+                        const boxLeft = marginX + 4;
+                        const boxWidth = frameWidth - 8;
+
+                        doc.setFontSize(10);
+                        doc.setFillColor(241, 245, 249);
+                        doc.rect(boxLeft, 62, boxWidth, 6.5, "F");
+                        doc.setFont("helvetica", "bold");
+                        doc.text("1. DATOS IDENTIFICATORIOS DEL HABITANTE", boxLeft + 3, 66.5);
+                        doc.setFont("helvetica", "normal");
+                        doc.text(`Cédula de Identidad:`, boxLeft + 3, 76); doc.setFont("helvetica", "bold"); doc.text(`V-${h.cedula}`, boxLeft + 55, 76);
+                        doc.setFont("helvetica", "normal"); doc.text(`Nombres y Apellidos:`, boxLeft + 3, 84); doc.setFont("helvetica", "bold"); doc.text(`${h.nombre} ${h.apellido}`, boxLeft + 55, 84);
+                        doc.setFont("helvetica", "normal"); doc.text(`Teléfono de Contacto:`, boxLeft + 3, 92); doc.text(`${h.telefono}`, boxLeft + 55, 92);
+                        doc.text(`Correo Electrónico:`, boxLeft + 3, 100); doc.text(`${h.correo || 'No Registrado'}`, boxLeft + 55, 100);
+
+                        doc.setFillColor(241, 245, 249);
+                        doc.rect(boxLeft, 108, boxWidth, 6.5, "F");
+                        doc.setFont("helvetica", "bold");
+                        doc.text("2. UBICACIÓN DOMICILIARIA", boxLeft + 3, 112.5);
+                        doc.setFont("helvetica", "normal");
+                        doc.text(`Calle / Vereda / Sector:`, boxLeft + 3, 122); doc.text(`${h.calle}`, boxLeft + 55, 122);
+                        doc.text(`N° Casa o Apartamento:`, boxLeft + 3, 130); doc.text(`${h.casa}`, boxLeft + 55, 130);
+
+                        doc.setFillColor(241, 245, 249);
+                        doc.rect(boxLeft, 138, boxWidth, 6.5, "F");
+                        doc.setFont("helvetica", "bold");
+                        doc.text("3. ASIGNACIONES Y SALUD COMUNAL", boxLeft + 3, 142.5);
+                        doc.setFont("helvetica", "normal");
+                        doc.text(`Bolsa CLAP:`, boxLeft + 3, 151); doc.text(`${h.clap}`, boxLeft + 55, 151);
+                        doc.text(`Servicio de Gas:`, boxLeft + 3, 159); doc.text(`${h.gas}`, boxLeft + 55, 159);
+                        doc.text(`Carga Familiar:`, boxLeft + 3, 167); doc.text(`${h.familiares || 'Ninguno'}`, boxLeft + 55, 167);
+                        doc.text(`Grupos Vulnerables:`, boxLeft + 3, 175); doc.text(`${h.ancianos || 'Ninguno'}`, boxLeft + 55, 175);
+                        doc.text(`Enfermedades Crónicas:`, boxLeft + 3, 183); doc.text(`${h.enfermedades || 'Ninguna'}`, boxLeft + 55, 183);
+                        doc.text(`Medicinas Requeridas:`, boxLeft + 3, 191); doc.text(`${h.medicamentos || 'Ninguno'}`, boxLeft + 55, 191);
+                    } else {
+                        // CONSTANCIAS (RESIDENCIA Y BUENA CONDUCTA)
+                        doc.setFontSize(11.5);
+                        doc.setFont("helvetica", "normal");
+                        doc.setTextColor(30, 41, 59);
+
+                        let cuerpo = tipoDoc === 'Residencia' ?
+                            localStorage.getItem('sag_modelo_residencia') : localStorage.getItem('sag_modelo_conducta');
+
+                        cuerpo = cuerpo.replace(/{nombre}/gi, h.nombre.toUpperCase());
+                        cuerpo = cuerpo.replace(/{apellido}/gi, h.apellido.toUpperCase());
+                        cuerpo = cuerpo.replace(/{cedula}/gi, h.cedula);
+                        cuerpo = cuerpo.replace(/{calle}/gi, h.calle);
+                        cuerpo = cuerpo.replace(/{casa}/gi, h.casa);
+                        cuerpo = cuerpo.replace(/{fecha}/gi, fechaActual);
+
+                        // MÁRGENES Y ANCHO EXACTO PARA EVITAR DESBORDAMIENTO
+                        // Margen izquierdo: 22mm. Ancho del texto: 170mm. Límite derecho: 192mm.
+                        // El marco termina en 203.9mm, garantizando más de 11mm de espacio libre a la derecha.
+                        const textMarginX = 22;
+                        const textWidth = 170;
+                        const parrafos = cuerpo.split('\n');
+                        let yPos = 68;
+
+                        parrafos.forEach(parrafo => {
+                            const parrafoLimpio = parrafo.trim();
+                            if (parrafoLimpio !== "") {
+                                const lineasDeParrafo = doc.splitTextToSize(parrafoLimpio, textWidth);
+                                // Corrección crítica: Se pasa explícitamente maxWidth a doc.text
+                                // para que la justificación no use el ancho de página completo.
+                                doc.text(lineasDeParrafo, textMarginX, yPos, {
+                                    maxWidth: textWidth,
+                                    align: "justify"
+                                });
+                                yPos += (lineasDeParrafo.length * 6.2) + 6;
+                            } else {
+                                yPos += 6;
+                            }
+                        });
+                    }
+
+                    // Firmas, Sellos y Código QR perfectamente encuadrados al pie
+                    const sigY = 228;
+                    doc.setDrawColor(51, 65, 85);
+                    doc.setLineWidth(0.5);
+
+                    // Firma Vocero
+                    doc.line(25, sigY, 85, sigY);
+                    doc.setFont("helvetica", "bold");
+                    doc.setFontSize(9.5);
+                    doc.setTextColor(30, 41, 59);
+                    doc.text("Vocero Principal / Enlace", 55, sigY + 5, { align: "center" });
+
+                    // Sello Comunal
+                    doc.line(98, sigY, 148, sigY);
+                    doc.text("Sello Comunal", 123, sigY + 5, { align: "center" });
+
+                    // Código QR de Verificación
+                    const qrX = frameWidth + marginX - 35; // 168.9 mm
+                    const qrY = sigY - 18;                 // 210 mm
+                    doc.addImage(imgDataQR, 'PNG', qrX, qrY, 30, 30);
+                    doc.setFontSize(8);
+                    doc.setFont("helvetica", "normal");
+                    doc.text("Verificación QR", qrX + 15, qrY + 34, { align: "center" });
+
+                    doc.save(`${tipoDoc}_${h.cedula}.pdf`);
+                    showToast(`Documento ${tipoDoc} descargado en PDF.`, "success");
+                } catch (e) {
+                    showToast("Error generando el archivo PDF.", "error");
+                    console.error(e);
+                }
+            }, 300);
+        }
+
+        // Inicialización al cargar la página
+        window.addEventListener('DOMContentLoaded', () => {
+            initDB();
+        });
+    </script>
+</body>
+</html>
